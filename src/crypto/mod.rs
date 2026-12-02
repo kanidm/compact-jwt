@@ -2,7 +2,7 @@
 
 use crate::compact::{JweCompact, JweEnc, JwsCompact};
 use crate::error::JwtError;
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use crypto_glue::aes128::Aes128Key;
 use crypto_glue::aes256::Aes256Key;
 
@@ -25,6 +25,7 @@ mod a128kw;
 mod a256gcm;
 mod a256kw;
 mod ecdhes_a256kw;
+mod hkdf_s256;
 mod rsaes_oaep;
 
 #[cfg(any(feature = "msextensions", test))]
@@ -40,6 +41,7 @@ pub use a128kw::JweA128KWEncipher;
 pub use a256gcm::JweA256GCMEncipher;
 pub use a256kw::JweA256KWEncipher;
 pub use ecdhes_a256kw::{JweEcdhEsA256KWDecipher, JweEcdhEsA256KWEncipher};
+pub use hkdf_s256::JweHkdfS256Encipher;
 pub use rsaes_oaep::{JweRSAOAEPDecipher, JweRSAOAEPEncipher};
 
 #[cfg(any(feature = "msextensions", test))]
