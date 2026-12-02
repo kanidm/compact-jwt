@@ -1,0 +1,159 @@
+use crate::JwtError;
+use crate::compact::{JweAlg, JweCompact, JweCompactInner, JweProtectedHeader};
+use crate::jwe::Jwe;
+use crate::traits::*;
+use crypto_glue::{aes256::Aes256Key, hkdf_s256::HkdfSha256, hmac_s256::HmacSha256Key, rand};
+
+const CTX_NONCE_LEN: usize = 16;
+
+/// A JWE outer encipher and decipher for HKDF-S256 key derivation.
+#[derive(Clone)]
+pub struct JweHkdfS256Encipher<'a> {
+    kid: Option<String>,
+    hkdf: HkdfSha256,
+    context: &'a [u8],
+}
+
+impl<'a> JweHkdfS256Encipher<'a> {
+    /// Create a Jwe HKDF encipher from an existing HMAC SHA-256 key
+    pub fn from_prk(key: &HmacSha256Key, context: &'a [u8]) -> Result<Self, JwtError> {
+        let hkdf = HkdfSha256::from_prk(key.as_slice()).map_err(|_err| {
+            debug!("Invalid hkdf_sha256 key length");
+            JwtError::CryptoError
+        })?;
+        Ok(Self {
+            kid: None,
+            hkdf,
+            context,
+        })
+    }
+
+    /// Create a Jwe HKDF encipher from an initial key material and optional salt.
+    pub fn extract(salt: Option<&[u8]>, ikm: &[u8], context: &'a [u8]) -> Self {
+        let (_, hkdf) = HkdfSha256::extract(salt, ikm);
+        Self {
+            kid: None,
+            hkdf,
+            context,
+        }
+    }
+
+    fn nonce(&self) -> Vec<u8> {
+        let mut nonce = vec![0; CTX_NONCE_LEN];
+        rand::fill(&mut nonce);
+        nonce
+    }
+
+    fn set_header_alg(&self, hdr: &mut JweProtectedHeader) -> Result<(), JwtError> {
+        hdr.alg = JweAlg::HKDF_S256;
+        // KeyID is an option, so only embeds if present.
+        hdr.kid = self.kid.clone();
+        Ok(())
+    }
+
+    /// Set the key identifier for this wrapping key.
+    pub fn set_kid(&mut self, kid: Option<String>) {
+        self.kid = kid;
+    }
+
+    fn expand(&self, nonce: &[u8]) -> Result<Aes256Key, JwtError> {
+        let mut aes_key = Aes256Key::default();
+        self.hkdf
+            .expand_multi_info(&[self.context, nonce], aes_key.as_mut_slice())
+            .map_err(|_err| {
+                debug!("Unable to extract sufficient bytes for key");
+                JwtError::CryptoError
+            })?;
+        Ok(aes_key)
+    }
+
+    /// Given a JWE, encipher its content to a compact form.
+    pub fn encipher<E: JweEncipherInnerA256>(&self, jwe: &Jwe) -> Result<JweCompact, JwtError> {
+        let mut header = jwe.header.clone();
+        self.set_header_alg(&mut header)?;
+
+        let nonce = self.nonce();
+        let aes_key = self.expand(&nonce)?;
+
+        let jwe_inner = E::encipher(header, &aes_key, jwe)?;
+
+        let JweCompactInner {
+            header,
+            hdr_b64,
+            iv,
+            ciphertext,
+            authentication_tag,
+        } = jwe_inner;
+
+        Ok(JweCompact {
+            header,
+            hdr_b64,
+            content_enc_key: nonce,
+            iv,
+            ciphertext,
+            authentication_tag,
+        })
+    }
+
+    /// Given a JWE in compact form, decipher and authenticate its content.
+    pub fn decipher(&self, jwec: &JweCompact) -> Result<Jwe, JwtError> {
+        let aes_key = self.expand(&jwec.content_enc_key)?;
+
+        let payload = jwec.header.enc.decipher_inner_a256(aes_key, jwec)?;
+
+        Ok(Jwe {
+            header: jwec.header.clone(),
+            payload,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::JweHkdfS256Encipher;
+    use crate::crypto::JweA256GCMEncipher;
+    use crate::jwe::JweBuilder;
+    use crypto_glue::hmac_s256;
+
+    #[test]
+    fn hkdfs256_ikm_outer_a256gcm_inner() {
+        let _ = tracing_subscriber::fmt::try_init();
+
+        let input = vec![1; 256];
+        let jweb = JweBuilder::from(input.clone()).build();
+
+        let jwe_hkdfs256 = JweHkdfS256Encipher::extract(None, b"initial key material", b"context");
+
+        let jwe_encrypted = jwe_hkdfs256
+            .encipher::<JweA256GCMEncipher>(&jweb)
+            .expect("Unable to encrypt.");
+
+        let decrypted = jwe_hkdfs256
+            .decipher(&jwe_encrypted)
+            .expect("Unable to decrypt.");
+
+        assert_eq!(decrypted.payload(), input);
+    }
+
+    #[test]
+    fn hkdfs256_prk_outer_a256gcm_inner() {
+        let _ = tracing_subscriber::fmt::try_init();
+
+        let input = vec![1; 256];
+        let jweb = JweBuilder::from(input.clone()).build();
+
+        let prk = hmac_s256::new_key();
+
+        let jwe_hkdfs256 = JweHkdfS256Encipher::from_prk(&prk, b"context").expect("Invalid PRK");
+
+        let jwe_encrypted = jwe_hkdfs256
+            .encipher::<JweA256GCMEncipher>(&jweb)
+            .expect("Unable to encrypt.");
+
+        let decrypted = jwe_hkdfs256
+            .decipher(&jwe_encrypted)
+            .expect("Unable to decrypt.");
+
+        assert_eq!(decrypted.payload(), input);
+    }
+}
