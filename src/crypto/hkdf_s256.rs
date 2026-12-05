@@ -5,6 +5,7 @@ use crate::{
     traits::*,
 };
 use crypto_glue::{aes256::Aes256Key, hkdf_s256::HkdfSha256, hmac_s256::HmacSha256Key, rand};
+use std::fmt;
 
 const CTX_NONCE_LEN: usize = 16;
 
@@ -13,6 +14,16 @@ const CTX_NONCE_LEN: usize = 16;
 pub struct JweHkdfS256Encipher {
     kid: Option<String>,
     hkdf: HkdfSha256,
+}
+
+impl fmt::Debug for JweHkdfS256Encipher {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kid = self.kid.clone().unwrap_or_else(|| self.get_kid());
+
+        f.debug_struct("JweHkdfS256Encipher")
+            .field("kid", &kid)
+            .finish()
+    }
 }
 
 impl JweHkdfS256Encipher {
