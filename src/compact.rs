@@ -2,12 +2,13 @@
 use crate::error::JwtError;
 use crate::jws::Jws;
 use crate::traits::JwsVerifiable;
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use serde::{Deserialize, Serialize};
 use serde_with::{
+    IfIsHumanReadable,
     base64::{Base64, UrlSafe},
     formats::Unpadded,
-    serde_as, IfIsHumanReadable,
+    serde_as,
 };
 use std::fmt;
 use std::str::FromStr;
@@ -225,11 +226,11 @@ impl FromStr for JwsCompact {
 
         // Assert that from the critical field of the header, we have decoded all the needed types.
         // Remember, anything in rfc7515 can NOT be in the crit field.
-        if let Some(crit) = &header.crit {
-            if !crit.is_empty() {
-                error!("critical extension - unable to process critical extensions");
-                return Err(JwtError::CriticalExtension);
-            }
+        if let Some(crit) = &header.crit
+            && !crit.is_empty()
+        {
+            error!("critical extension - unable to process critical extensions");
+            return Err(JwtError::CriticalExtension);
         }
 
         // Now we have a header, lets get the rest.
@@ -387,6 +388,10 @@ pub enum JweAlg {
     /// Direct
     #[serde(rename = "dir")]
     DIRECT,
+
+    /// Experimental - HKDF-S256
+    #[serde(rename = "X-HKDF-S256")]
+    HKDF_S256,
 }
 
 #[derive(Debug, Serialize, Copy, Clone, Deserialize, PartialEq, Default)]
@@ -462,6 +467,17 @@ pub struct JweProtectedHeader {
     /// OAuth2 Extension - the client_id that issued this JWE
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
+}
+
+/// A partially complete JweCompact that requires it's content encryption key
+#[derive(Clone)]
+pub struct JweCompactInner {
+    pub(crate) header: JweProtectedHeader,
+    pub(crate) hdr_b64: String,
+    // pub(crate) content_enc_key: Vec<u8>,
+    pub(crate) iv: Vec<u8>,
+    pub(crate) ciphertext: Vec<u8>,
+    pub(crate) authentication_tag: Vec<u8>,
 }
 
 /// A Compact JWE that is able to be deciphered or stringified for transmission
@@ -545,11 +561,11 @@ impl FromStr for JweCompact {
 
         // Assert that from the critical field of the header, we have decoded all the needed types.
         // Remember, anything in rfc7515 can NOT be in the crit field.
-        if let Some(crit) = &header.crit {
-            if !crit.is_empty() {
-                error!("critical extension - unable to process critical extensions");
-                return Err(JwtError::CriticalExtension);
-            }
+        if let Some(crit) = &header.crit
+            && !crit.is_empty()
+        {
+            error!("critical extension - unable to process critical extensions");
+            return Err(JwtError::CriticalExtension);
         }
 
         // Now we have a header, lets get the rest.
