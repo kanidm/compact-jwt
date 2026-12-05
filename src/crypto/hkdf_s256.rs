@@ -57,12 +57,15 @@ impl<'a> JweHkdfS256Encipher<'a> {
     pub fn get_kid(&self) -> String {
         let mut hashout = [0; KID_LEN / 2];
 
+        // Allowed because we control the input buffer size, and we know it's always less than
+        // 256 * 255
+        #[allow(clippy::expect_used)]
         self.hkdf
             .expand(b"key identifier", &mut hashout)
             .expect("Invalid static buffer length");
 
         // No need to truncate, already the right size.
-        hex::encode(&hashout)
+        hex::encode(hashout)
     }
 
     /// Set the key identifier for this wrapping key.
