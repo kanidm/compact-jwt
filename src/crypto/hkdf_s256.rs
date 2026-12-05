@@ -1,7 +1,9 @@
-use crate::JwtError;
-use crate::compact::{JweAlg, JweCompact, JweCompactInner, JweProtectedHeader};
-use crate::jwe::Jwe;
-use crate::traits::*;
+use crate::{
+    JwtError, KID_LEN,
+    compact::{JweAlg, JweCompact, JweCompactInner, JweProtectedHeader},
+    jwe::Jwe,
+    traits::*,
+};
 use crypto_glue::{aes256::Aes256Key, hkdf_s256::HkdfSha256, hmac_s256::HmacSha256Key, rand};
 
 const CTX_NONCE_LEN: usize = 16;
@@ -51,9 +53,32 @@ impl<'a> JweHkdfS256Encipher<'a> {
         Ok(())
     }
 
+    /// Get the key id for the key derivation key.
+    pub fn get_kid(&self) -> String {
+        let mut hashout = [0; KID_LEN / 2];
+
+        self.hkdf
+            .expand(b"key identifier", &mut hashout)
+            .expect("Invalid static buffer length");
+
+        // No need to truncate, already the right size.
+        hex::encode(&hashout)
+    }
+
     /// Set the key identifier for this wrapping key.
     pub fn set_kid(&mut self, kid: Option<String>) {
         self.kid = kid;
+    }
+
+    /// Enable or disable the embeddidng of a key id during encryption
+    pub fn set_sign_option_embed_kid(&mut self, value: bool) {
+        if value {
+            if self.kid.is_none() {
+                self.kid = Some(self.get_kid());
+            }
+        } else {
+            self.kid = None
+        }
     }
 
     fn expand(&self, nonce: &[u8]) -> Result<Aes256Key, JwtError> {
@@ -123,6 +148,9 @@ mod tests {
         let jweb = JweBuilder::from(input.clone()).build();
 
         let jwe_hkdfs256 = JweHkdfS256Encipher::extract(None, b"initial key material", b"context");
+
+        let kid = jwe_hkdfs256.get_kid();
+        assert_eq!("9b88122c0212", kid.as_str());
 
         let jwe_encrypted = jwe_hkdfs256
             .encipher::<JweA256GCMEncipher>(&jweb)
