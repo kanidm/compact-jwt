@@ -388,6 +388,10 @@ pub enum JweAlg {
     /// Direct
     #[serde(rename = "dir")]
     DIRECT,
+
+    /// Experimental - HKDF-S256
+    #[serde(rename = "X-HKDF-S256")]
+    HKDF_S256,
 }
 
 #[derive(Debug, Serialize, Copy, Clone, Deserialize, PartialEq, Default)]
@@ -463,6 +467,17 @@ pub struct JweProtectedHeader {
     /// OAuth2 Extension - the client_id that issued this JWE
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_id: Option<String>,
+}
+
+/// A partially complete JweCompact that requires it's content encryption key
+#[derive(Clone)]
+pub struct JweCompactInner {
+    pub(crate) header: JweProtectedHeader,
+    pub(crate) hdr_b64: String,
+    // pub(crate) content_enc_key: Vec<u8>,
+    pub(crate) iv: Vec<u8>,
+    pub(crate) ciphertext: Vec<u8>,
+    pub(crate) authentication_tag: Vec<u8>,
 }
 
 /// A Compact JWE that is able to be deciphered or stringified for transmission
