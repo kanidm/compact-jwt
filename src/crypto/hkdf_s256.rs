@@ -107,6 +107,7 @@ impl JweHkdfS256Encipher {
         self.set_header_alg(&mut header)?;
 
         let nonce = self.nonce();
+
         let aes_key = self.expand(context, &nonce)?;
 
         let jwe_inner = E::encipher(header, &aes_key, jwe)?;
@@ -145,9 +146,9 @@ impl JweHkdfS256Encipher {
 #[cfg(test)]
 mod tests {
     use super::JweHkdfS256Encipher;
-    use crate::crypto::JweA256GCMEncipher;
-    use crate::jwe::JweBuilder;
+    use crate::{JweCompact, crypto::JweA256GCMEncipher, jwe::JweBuilder};
     use crypto_glue::hmac_s256;
+    use std::str::FromStr;
 
     #[test]
     fn hkdfs256_ikm_outer_a256gcm_inner() {
@@ -191,6 +192,34 @@ mod tests {
             .decipher(&jwe_encrypted, b"context")
             .expect("Unable to decrypt.");
 
+        assert_eq!(decrypted.payload(), input);
+    }
+
+    #[test]
+    fn hkdfs256_test_vectors() {
+        const EXPAND_KEY: &str = "cd4663cfb35c450440add3e4d17accba3bb6a3ac404c3f051f41492fea27d346";
+        const TEST_JWE: &str = "eyJhbGciOiJYLUhLREYtUzI1NiIsImVuYyI6IkEyNTZHQ00ifQ.aOmeg6qKlwwh8VtiK8I_fw.GZBv61jGRd_5-CPs.DLy86cX_inU.bxnifQkoDKxSKBu7aqyWXQ";
+
+        let _ = tracing_subscriber::fmt::try_init();
+
+        let jwe_hkdfs256 = JweHkdfS256Encipher::extract(None, b"test");
+
+        // Given a known context and nonce, assert that the key expansion works as expected.
+        let aes_key = jwe_hkdfs256
+            .expand(b"context", b"nonce")
+            .expect("Failed to expand key");
+
+        let hex_aes_key = hex::encode(&aes_key);
+        assert_eq!(EXPAND_KEY, &hex_aes_key);
+
+        // Given a known object, assert we can decrypt it.
+        let jwe_encrypted = JweCompact::from_str(TEST_JWE).expect("Invalid jwe compact");
+
+        let decrypted = jwe_hkdfs256
+            .decipher(&jwe_encrypted, b"context")
+            .expect("Unable to decrypt.");
+
+        let input = vec![1; 8];
         assert_eq!(decrypted.payload(), input);
     }
 }
