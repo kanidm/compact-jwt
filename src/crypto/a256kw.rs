@@ -18,7 +18,7 @@ pub struct JweA256KWEncipher {
 
 impl From<Aes256Key> for JweA256KWEncipher {
     fn from(wrap_key: Aes256Key) -> Self {
-        JweA256KWEncipher {
+        Self {
             wrap_key,
             kid: None,
         }

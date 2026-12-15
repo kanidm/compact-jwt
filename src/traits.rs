@@ -1,6 +1,6 @@
 //! Traits that define behaviour of JWS signing and verification types.
 
-use crate::compact::{JwaAlg, JweCompact, JweProtectedHeader};
+use crate::compact::{JwaAlg, JweCompact, JweCompactInner, JweProtectedHeader};
 use crate::compact::{JwsCompact, JwsCompactVerifyData, ProtectedHeader};
 use crate::error::JwtError;
 use crate::jwe::Jwe;
@@ -124,12 +124,19 @@ pub trait JweEncipherInnerA256 {
     where
         Self: Sized;
 
-    /// Encipher the inner content of a jwe
+    /// Encipher the inner content and embed the wrapped key for a jwe
     fn encipher_inner<O: JweEncipherOuterA256>(
         &self,
         outer: &O,
         jwe: &Jwe,
     ) -> Result<JweCompact, JwtError>;
+
+    /// Encipher the inner content of a jwe
+    fn encipher(
+        header: JweProtectedHeader,
+        aes_key: &Aes256Key,
+        jwe: &Jwe,
+    ) -> Result<JweCompactInner, JwtError>;
 }
 
 /// A trait defining types that provide outer content encryption key wrapping supporting

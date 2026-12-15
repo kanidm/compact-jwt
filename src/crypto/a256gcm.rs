@@ -1,5 +1,5 @@
 use crate::JwtError;
-use crate::compact::{JweCompact, JweEnc};
+use crate::compact::{JweCompact, JweCompactInner, JweEnc, JweProtectedHeader};
 use crate::jwe::Jwe;
 use crate::traits::*;
 use base64::{Engine as _, engine::general_purpose};
@@ -32,6 +32,50 @@ impl JweEncipherInnerA256 for JweA256GCMEncipher {
     fn new_ephemeral() -> Result<Self, JwtError> {
         let aes_key = aes256::new_key();
         Ok(JweA256GCMEncipher { aes_key })
+    }
+
+    fn encipher(
+        mut header: JweProtectedHeader,
+        aes_key: &Aes256Key,
+        jwe: &Jwe,
+    ) -> Result<JweCompactInner, JwtError> {
+        header.enc = JweEnc::A256GCM;
+
+        // base64 it - this is needed for the authentication step of the encryption.
+        let hdr_b64 = serde_json::to_vec(&header)
+            .map_err(|e| {
+                debug!(?e);
+                JwtError::InvalidHeaderFormat
+            })
+            .map(|bytes| general_purpose::URL_SAFE_NO_PAD.encode(bytes))?;
+
+        // Now setup to encrypt.
+
+        let cipher = Aes256Gcm::new(aes_key);
+        let nonce = aes256gcm::new_nonce();
+
+        let associated_data = hdr_b64.as_bytes();
+
+        let mut encryption_data = jwe.payload.clone();
+
+        let authentication_tag = cipher
+            .encrypt_inout_detached(
+                &nonce,
+                associated_data,
+                encryption_data.as_mut_slice().into(),
+            )
+            .map_err(|err| {
+                debug!(?err);
+                JwtError::CryptoError
+            })?;
+
+        Ok(JweCompactInner {
+            header,
+            hdr_b64,
+            iv: nonce.to_vec(),
+            ciphertext: encryption_data,
+            authentication_tag: authentication_tag.to_vec(),
+        })
     }
 
     fn encipher_inner<O: JweEncipherOuterA256>(
