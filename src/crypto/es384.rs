@@ -18,7 +18,6 @@ use crate::error::JwtError;
 use crate::traits::*;
 use base64::{Engine as _, engine::general_purpose};
 use std::fmt;
-use std::hash::{Hash, Hasher};
 
 /// A JWS signer that creates ECDSA P-384 signatures.
 #[derive(Clone)]
@@ -41,54 +40,7 @@ impl fmt::Debug for JwsEs384Signer {
     }
 }
 
-impl PartialEq for JwsEs384Signer {
-    fn eq(&self, other: &Self) -> bool {
-        self.kid == other.kid
-    }
-}
-
-impl Eq for JwsEs384Signer {}
-
-impl Hash for JwsEs384Signer {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.kid.hash(state);
-    }
-}
-
 impl JwsEs384Signer {
-    #[cfg(test)]
-    /// docs
-    pub fn to_jwk(&self) {
-        let pub_key = self.skey.public_key();
-
-        let encoded_point = EcdsaP384PublicSec1Point::from(pub_key);
-
-        let public_key_x = encoded_point
-            .x()
-            .map(|bytes| bytes.to_vec())
-            .unwrap_or_default();
-
-        let public_key_y = encoded_point
-            .y()
-            .map(|bytes| bytes.to_vec())
-            .unwrap_or_default();
-
-        let private_key = self.skey.to_bytes().to_vec();
-
-        eprintln!(
-            "x: {}",
-            general_purpose::URL_SAFE_NO_PAD.encode(public_key_x)
-        );
-        eprintln!(
-            "y: {}",
-            general_purpose::URL_SAFE_NO_PAD.encode(public_key_y)
-        );
-        eprintln!(
-            "d: {}",
-            general_purpose::URL_SAFE_NO_PAD.encode(private_key)
-        );
-    }
-
     #[cfg(test)]
     /// Create a new signer from the JWK components
     pub fn from_es384_jwk_components(x: &str, y: &str, d: &str) -> Result<Self, JwtError> {
