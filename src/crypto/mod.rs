@@ -13,6 +13,7 @@ pub use crypto_glue::{
 
 // JWS types
 mod es256;
+mod es384;
 mod hs256;
 mod rs256;
 mod tpm_es256;
@@ -32,6 +33,7 @@ mod rsaes_oaep;
 mod ms_oapxbc;
 
 pub use es256::{JwsEs256Signer, JwsEs256Verifier};
+pub use es384::{JwsEs384Signer, JwsEs384Verifier};
 pub use hs256::JwsHs256Signer;
 pub use rs256::{JwsRs256Signer, JwsRs256Verifier};
 pub use x509::{JwsX509Signer, JwsX509Verifier, JwsX509VerifierBuilder};

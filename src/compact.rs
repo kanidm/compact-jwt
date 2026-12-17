@@ -30,6 +30,9 @@ pub enum EcCurve {
     #[serde(rename = "P-256")]
     /// Nist P-256
     P256,
+    #[serde(rename = "P-384")]
+    /// Nist P-384
+    P384,
 }
 
 #[serde_as]
@@ -97,6 +100,8 @@ pub enum JwkUse {
 pub enum JwaAlg {
     /// ECDSA with P-256 and SHA256
     ES256,
+    /// ECDSA with P-384 and SHA384
+    ES384,
     /// RSASSA-PKCS1-v1_5 with SHA-256
     RS256,
     /// RSA-OAEP with Sha1
