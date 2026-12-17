@@ -41,64 +41,6 @@ impl fmt::Debug for JwsEs384Signer {
 }
 
 impl JwsEs384Signer {
-    #[cfg(test)]
-    /// Create a new signer from the JWK components
-    pub fn from_es384_jwk_components(x: &str, y: &str, d: &str) -> Result<Self, JwtError> {
-        let x = general_purpose::URL_SAFE_NO_PAD.decode(x).map_err(|e| {
-            debug!(?e);
-            JwtError::InvalidBase64
-        })?;
-        let y = general_purpose::URL_SAFE_NO_PAD.decode(y).map_err(|e| {
-            debug!(?e);
-            JwtError::InvalidBase64
-        })?;
-
-        let d = general_purpose::URL_SAFE_NO_PAD.decode(d).map_err(|e| {
-            debug!(?e);
-            JwtError::InvalidBase64
-        })?;
-
-        let mut field_x = EcdsaP384FieldBytes::default();
-        if x.len() != field_x.len() {
-            return Err(JwtError::CryptoError);
-        }
-
-        let mut field_y = EcdsaP384FieldBytes::default();
-        if y.len() != field_y.len() {
-            return Err(JwtError::CryptoError);
-        }
-
-        field_x.copy_from_slice(&x);
-        field_y.copy_from_slice(&y);
-
-        let ep = EcdsaP384PublicSec1Point::from_affine_coordinates(&field_x, &field_y, false);
-
-        let public = EcdsaP384PublicKey::from_sec1_point(&ep)
-            .into_option()
-            .ok_or(JwtError::CryptoError)?;
-
-        let skey = EcdsaP384PrivateKey::from_slice(&d).map_err(|err| {
-            debug!(?err);
-            JwtError::CryptoError
-        })?;
-
-        let pub_key = skey.public_key();
-
-        if pub_key != public {
-            debug!("public key from x/y is not valid");
-            return Err(JwtError::CryptoError);
-        }
-
-        let kid = kid_from_public(&pub_key);
-
-        Ok(JwsEs384Signer {
-            kid,
-            skey,
-            sign_option_embed_jwk: false,
-            sign_option_embed_kid: true,
-        })
-    }
-
     /// Enable or disable embedding of the public jwk into the Jws that are signed
     /// by this signer
     pub fn set_sign_option_embed_jwk(mut self, value: bool) -> Self {
@@ -436,10 +378,77 @@ fn kid_from_public(pub_key: &EcdsaP384PublicKey) -> String {
 #[cfg(test)]
 mod tests {
     use super::{JwsEs384Signer, JwsEs384Verifier};
+    use crate::JwtError;
     use crate::compact::Jwk;
     use crate::jws::JwsBuilder;
     use crate::traits::*;
+    use base64::{Engine as _, engine::general_purpose};
+    use crypto_glue::{
+        ecdsa_p384::{
+            EcdsaP384FieldBytes, EcdsaP384PrivateKey, EcdsaP384PublicKey, EcdsaP384PublicSec1Point,
+        },
+        traits::FromSec1Point,
+    };
     use std::convert::TryFrom;
+
+    impl JwsEs384Signer {
+        /// Create a new signer from the JWK components
+        pub fn from_es384_jwk_components(x: &str, y: &str, d: &str) -> Result<Self, JwtError> {
+            let x = general_purpose::URL_SAFE_NO_PAD.decode(x).map_err(|e| {
+                debug!(?e);
+                JwtError::InvalidBase64
+            })?;
+            let y = general_purpose::URL_SAFE_NO_PAD.decode(y).map_err(|e| {
+                debug!(?e);
+                JwtError::InvalidBase64
+            })?;
+
+            let d = general_purpose::URL_SAFE_NO_PAD.decode(d).map_err(|e| {
+                debug!(?e);
+                JwtError::InvalidBase64
+            })?;
+
+            let mut field_x = EcdsaP384FieldBytes::default();
+            if x.len() != field_x.len() {
+                return Err(JwtError::CryptoError);
+            }
+
+            let mut field_y = EcdsaP384FieldBytes::default();
+            if y.len() != field_y.len() {
+                return Err(JwtError::CryptoError);
+            }
+
+            field_x.copy_from_slice(&x);
+            field_y.copy_from_slice(&y);
+
+            let ep = EcdsaP384PublicSec1Point::from_affine_coordinates(&field_x, &field_y, false);
+
+            let public = EcdsaP384PublicKey::from_sec1_point(&ep)
+                .into_option()
+                .ok_or(JwtError::CryptoError)?;
+
+            let skey = EcdsaP384PrivateKey::from_slice(&d).map_err(|err| {
+                debug!(?err);
+                JwtError::CryptoError
+            })?;
+
+            let pub_key = skey.public_key();
+
+            if pub_key != public {
+                debug!("public key from x/y is not valid");
+                return Err(JwtError::CryptoError);
+            }
+
+            let kid = super::kid_from_public(&pub_key);
+
+            Ok(JwsEs384Signer {
+                kid,
+                skey,
+                sign_option_embed_jwk: false,
+                sign_option_embed_kid: true,
+            })
+        }
+    }
 
     #[test]
     fn rfc7515_es384_signature_example() {
